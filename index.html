@@ -89,6 +89,7 @@ body.welc nav,body.welc #rest{display:none}
 body.welc #app{padding-bottom:40px}
 .wel{margin-top:max(6vh,16px);padding:28px 20px}.wel img{display:block;margin:0 auto 6px;border-radius:18px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 .wel h2{font-size:28px;letter-spacing:-.01em}.wel>p:not(.hint){font-size:17px;color:var(--mu);margin:6px auto 8px;max-width:30em}.wel .big{margin-top:14px}.wel .hint{margin:6px auto 0;max-width:32em}
+.wdc{width:44px;text-align:right;padding:0}.wdc .ic{padding:8px;min-height:40px}
 .sbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 8px 8px 14px;border-color:var(--ac)}.sbar span{font-size:14px;font-weight:600}.sbar .chip{min-height:40px;padding:6px 16px}
 @media (min-width:700px){
  body{font-size:17px}
@@ -248,7 +249,7 @@ function rProg(){const all=Object.keys(S.sess).filter(d=>S.sess[d].ex.some(e=>e.
  return`<h2>Lifting progress</h2><div class="stats"><div><b>${all.length}</b><span>Workouts</span></div><div><b>${all.filter(d=>d>=wk).length}</b><span>Last 7 days</span></div><div><b>${Math.round(vol/1000*10)/10}k</b><span>Lbs · 28 days</span></div></div>
 <h3>Exercise</h3><select id="pk" style="width:100%" aria-label="Exercise"><option value="" ${grid?'selected':''}>Main lifts (overview)</option>${names.map(n=>`<option ${n==S.pick?'selected':''}>${esc(n)}</option>`).join('')}</select>
 ${grid?rGrid():rFull(S.pick)}
-<h3>Recent workouts</h3><div class="card"><table>${all.slice().sort().reverse().slice(0,6).map(d=>{const s=S.sess[d];return`<tr><td>${fd(d)}</td><td>${esc(S.cfg.names[s.day])}</td><td>${s.t0&&s.t1?mins(s)+' min':'–'}</td></tr>`}).join('')}</table></div>`}
+<h3>${S.allw?'All workouts':'Recent workouts'}</h3><div class="card"><table>${all.slice().sort().reverse().slice(0,S.allw?1e9:6).map(d=>{const s=S.sess[d],n=s.ex.reduce((a,e)=>a+e.s.filter(t=>t.d).length,0);return`<tr><td>${fd(d)}</td><td>${esc(S.cfg.names[s.day]||'Workout')}<span class="hint" style="display:block;margin:0">${n} set${n===1?'':'s'}${s.t0&&s.t1?' · '+mins(s)+' min':s.t1?'':' · not finished'}</span></td><td class="wdc"><button class="lk ic del" data-a="wdel" data-k="${esc(d)}" aria-label="Delete workout from ${fd(d)}" title="Delete workout"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></td></tr>`}).join('')}</table>${all.length>6?`<button class="lk" data-a="wall" style="padding-left:0">${S.allw?'Show fewer':'Show all '+all.length+' workouts'}</button>`:''}</div>`}
 const MAIN=['Barbell Bench Press','Overhead Press','Back Squat','Deadlift'];
 function spark(p){if(p.length<2)return'<p class="hint" style="margin:20px 0">'+(p.length?'Log one more session for a trend':'No sessions yet')+'</p>';const W=160,H=64,m=6,vs=p.map(x=>x.v),mn=Math.min(...vs),mx=Math.max(...vs),r=mx-mn||1,X=i=>m+i*(W-2*m)/(p.length-1),Y=v=>H-m-(v-mn)/r*(H-2*m);
  return`<svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="none" aria-hidden="true" style="display:block;height:64px;margin:8px 0"><polyline class="ln" vector-effect="non-scaling-stroke" points="${p.map((x,i)=>X(i).toFixed(1)+','+Y(x.v).toFixed(1)).join(' ')}"/></svg>`}
@@ -454,9 +455,13 @@ document.addEventListener('change',async e=>{const t=e.target;if(t.id!=='bkf'||!
 
 const ACT={gin,guest:()=>{try{localStorage.setItem(SEEN,'1')}catch(e){}render()},gsync:()=>pend.size?push():pull(),
  gout:()=>confirmSheet('Sign out?',(pend.size?'Some changes haven’t synced yet and will be lost. ':'')+'Your log stays in your Google Drive and comes back when you sign in again. It’s removed from this device.','goutok','Sign out',true),
- goutok:signOut,bkdl:backupDl,bkup:()=>$('#bkf').click(),
+ goutok:signOut,
+ wall:()=>{S.allw=!S.allw;render()},
+ wdelok:()=>{const k=S.delk;S.delk=null;closeSheet();if(!k||!S.sess[k])return;delete S.sess[k];if(k===S.date){S.draft=null;S.again=false}S.day=S.sess[S.date]?S.sess[S.date].day:dayFor(S.date);save('w_'+k);flush();render();toast('Workout deleted')},bkdl:backupDl,bkup:()=>$('#bkf').click(),
  bkok:()=>{if(!RB)return;Object.keys(docs()).forEach(id=>pend.add(id));applyDocs(RB);Object.keys(docs()).forEach(id=>pend.add(id));RB=null;closeSheet();flush();render();toast('Backup restored')}};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&ACT[b.dataset.a])ACT[b.dataset.a]()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;if(b.dataset.a==='wdel')return wdelAsk(b.dataset.k);if(ACT[b.dataset.a])ACT[b.dataset.a]()});
+function wdelAsk(k){const s=S.sess[k];if(!s)return;S.delk=k;const n=s.ex.reduce((a,e)=>a+e.s.filter(t=>t.d).length,0);
+ confirmSheet('Delete this workout?',`${S.cfg.names[s.day]||'Workout'} on ${fdy(k.slice(0,10))}, with ${n} set${n===1?'':'s'}. It’s removed from your history, charts and PRs${G.who?', on all your devices':''}. This can’t be undone.`,'wdelok','Delete',true)}
 
 function init(){S.tab=hTab()||S.tab;try{const v=JSON.parse(localStorage.getItem(LK)||'null');if(v){G.who=v.who||null;G.base=v.base||null;applyDocs(v.docs);pend=new Set(Array.isArray(v.pend)?v.pend:[])}}catch(e){}
  mode='ok';S.loading=false;render();loadGis()}
