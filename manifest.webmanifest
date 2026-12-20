@@ -1,0 +1,14 @@
+{
+  "name": "Upward - Workout Tracker",
+  "short_name": "Upward",
+  "description": "Log lifts, rest between sets, track PRs and progress, and follow your weight toward a goal.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e0f0c",
+  "theme_color": "#0e0f0c",
+  "icons": [
+    { "src": "icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
