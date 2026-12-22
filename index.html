@@ -74,6 +74,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;b
 .pn.tall{height:82%}.gl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}.gl label{font-size:13px;color:var(--mu)}.gl input,.gl select{display:block;width:100%;margin-top:3px;height:44px}
 .ph{display:block;max-width:100%;max-height:220px;border-radius:12px;margin:8px auto}.pi{display:grid;grid-template-columns:28px minmax(0,1fr) 72px;gap:10px;align-items:center;border-top:1px solid var(--ln);padding:10px 0}.pi input[type=checkbox]{accent-color:var(--ac);width:22px;height:22px}.pi input[inputmode]{width:100%;text-align:center;height:44px}.pi small{display:block;color:var(--mu);font-size:13px}
 .big:disabled{opacity:.5}
+.xr{display:flex;align-items:center;gap:4px;background:var(--card);border-radius:10px}.xr>span{flex:1;min-width:0;overflow-wrap:anywhere}.xr .lk:last-child{min-width:44px;min-height:44px}
+.grip{color:var(--mu);margin-left:-8px;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.xr.dg{position:relative;z-index:2;box-shadow:0 4px 16px rgba(0,0,0,.28);cursor:grabbing}.xr.dg .grip{color:var(--ac);cursor:grabbing}body.dging{-webkit-user-select:none;user-select:none}
 .gl.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.gl small{display:block;min-height:18px;margin-top:3px;font-size:13px}
 .pc{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:22px}.pc>div{text-align:center;font-size:12px;color:var(--mu)}.pc b{display:block;color:var(--tx);font-size:13px;font-variant-numeric:tabular-nums}
 .pcb{position:relative;height:84px;display:flex;align-items:flex-end;margin:3px 0 5px}.pcb i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--mu);opacity:.55}.pcb i.hit{background:var(--ok);opacity:1}.pcb u{position:absolute;left:-3px;right:-3px;border-top:2px dashed var(--tx);opacity:.5}
@@ -267,14 +269,33 @@ function rFull(sel){const p=series(sel),cd=isC(sel),best=p.reduce((a,x)=>x.v>a?x
 
 const rEx=c=>`<h3>Default rest between sets</h3><div class="chips">${[60,90,120,180,240].map(x=>`<button class="chip ${x==c.rest?'on':''}" data-a="rest" data-v="${x}">${fmt(x)}</button>`).join('')}</div>
 <h3>Days in your routine</h3><div class="days" style="grid-template-columns:repeat(7,minmax(0,1fr))" role="group" aria-label="Days in your routine">${[1,2,3,4,5,6,7].map(k=>`<button class="chip ${k==nd()?'on':''}" data-a="ndays" data-v="${k}">${k}</button>`).join('')}</div><p class="hint">Lowering this hides the extra days. Their exercises come back if you raise it again, and your logged workouts are never affected.</p>
-<h3>Your ${nd()}-day plan</h3>${c.names.slice(0,nd()).map((n,d)=>`<div class="card"><input data-k="name" data-i="${d}" value="${esc(n)}" style="width:100%;font-weight:600" aria-label="Day ${d+1} name">${c.plan[d].map((x,i)=>`<div class="eh"><span>${esc(x)}${isC(x)?' <span class="ctag">Cardio</span>':''}</span><button class="lk" data-a="pr" data-d="${d}" data-i="${i}" aria-label="Remove">✕</button></div>`).join('')}<button class="lk" data-a="padd" data-d="${d}">+ Add exercise</button></div>`).join('')}
-<p class="hint">Swapping or adding an exercise from the Workout tab can update this plan too.</p>`;
+<h3>Your ${nd()}-day plan</h3>${c.names.slice(0,nd()).map((n,d)=>`<div class="card"><input data-k="name" data-i="${d}" value="${esc(n)}" style="width:100%;font-weight:600" aria-label="Day ${d+1} name"><div class="xl" data-d="${d}" style="margin-top:6px">${c.plan[d].map((x,i,all)=>`<div class="xr" data-i="${i}">${all.length>1?`<button class="lk ic grip" data-i="${i}" aria-label="Move ${esc(x)}, ${i+1} of ${all.length}. Drag, or press the up and down arrow keys" title="Drag to reorder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>`:''}<span>${esc(x)}${isC(x)?' <span class="ctag">Cardio</span>':''}</span><button class="lk" data-a="pr" data-d="${d}" data-i="${i}" aria-label="Remove ${esc(x)}">✕</button></div>`).join('')}</div><button class="lk" data-a="padd" data-d="${d}">+ Add exercise</button></div>`).join('')}
+<p class="hint">Drag ☰ to change the order of a day’s exercises. A workout you’ve already started keeps its order. Swapping or adding an exercise from the Workout tab can update this plan too.</p>`;
+
+/* ---------- reorder a day's exercises ----------
+   Drag a row by its grip, or focus the grip and press the up or down arrow key. While a row is held, DG is set and
+   render() waits. The held row stays in the page and its neighbours move around it, because removing it would end the touch. */
+let DG=null;
+function setOrder(d,ord){const p=S.cfg.plan[d];if(ord.length!==p.length||ord.every((k,i)=>k===i))return false;S.cfg.plan[d]=ord.map(k=>p[k]);S.draft=null;save('cfg');return true}
+function dgMove(){const g=DG,r=g.row,L=r.parentNode,max=L.offsetTop+L.offsetHeight-r.offsetHeight,top=Math.max(L.offsetTop,Math.min(max,g.y+scrollY-g.off));let n;
+ while((n=r.nextElementSibling)&&top+r.offsetHeight>n.offsetTop+n.offsetHeight/2)L.insertBefore(n,r);
+ while((n=r.previousElementSibling)&&top<n.offsetTop+n.offsetHeight/2)L.insertBefore(n,r.nextSibling);
+ r.style.transform=`translateY(${top-r.offsetTop}px)`}
+function dgLoop(){if(!DG)return;const v=DG.y<70?-7:DG.y>innerHeight-130?7:0;if(v&&DG.on){scrollBy(0,v);dgMove()}requestAnimationFrame(dgLoop)}
+function dgEnd(ok){const g=DG;if(!g)return;DG=null;document.body.classList.remove('dging');const ch=ok&&g.on&&setOrder(+g.row.parentNode.dataset.d,[...g.row.parentNode.children].map(x=>+x.dataset.i));
+ if(g.on||g.wait)render();if(ok&&!g.on)toast('Drag up or down to reorder');if(ch)toast('Order saved');if(G.later&&!S.sh){G.later=false;pull()}}
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('.grip');if(!b||DG||e.button)return;const r=b.closest('.xr');DG={row:r,id:e.pointerId,y:e.clientY,y0:e.clientY,off:e.clientY+scrollY-r.offsetTop,on:false};try{b.setPointerCapture(e.pointerId)}catch(x){}requestAnimationFrame(dgLoop)});
+document.addEventListener('pointermove',e=>{if(!DG||e.pointerId!==DG.id)return;DG.y=e.clientY;if(!DG.on){if(Math.abs(DG.y-DG.y0)<4)return;DG.on=true;DG.row.classList.add('dg');document.body.classList.add('dging')}dgMove()});
+document.addEventListener('pointerup',e=>{if(DG&&e.pointerId===DG.id)dgEnd(true)});
+document.addEventListener('pointercancel',e=>{if(DG&&e.pointerId===DG.id)dgEnd(false)});
+document.addEventListener('keydown',e=>{const b=e.target.closest&&e.target.closest('.grip'),v=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!b||!v||DG)return;e.preventDefault();const d=+b.closest('.xl').dataset.d,i=+b.dataset.i,ord=S.cfg.plan[d].map((_,k)=>k),j=i+v;if(j<0||j>=ord.length)return;
+ ord[i]=j;ord[j]=i;setOrder(d,ord);render();const n=$(`.xl[data-d="${d}"] .grip[data-i="${j}"]`);if(n)n.focus()});
 
 /* each tab has a link (#body and so on) */
 const HT={workout:'today',progress:'prog',body:'body',settings:'set'},hTab=()=>HT[location.hash.slice(1)];
 function setHash(){const h=Object.keys(HT).find(k=>HT[k]===S.tab)||'';if(location.hash.slice(1)!==h&&(location.hash||S.tab!=='today'))try{history.replaceState(null,'','#'+h)}catch(e){}}
 addEventListener('hashchange',()=>{const t=hTab();if(!t||S.loading&&(S.tab=t))return;if(t!==S.tab&&!S.sh){S.tab=t;render();scrollTo(0,0)}});
-function render(){const a=$('#app');if(!S.loading)setHash();if(S.loading){a.innerHTML='<p class="hint">Loading your workouts…</p>';return}const wel=CLIENT_ID&&!G.who&&!localStorage.getItem(SEEN);document.body.classList.toggle('welc',!!wel);a.innerHTML=wel?rWelcome():rBar()+(S.tab==='today'?rToday():S.tab==='prog'?rProg():S.tab==='body'?rBody():rSet());setSv();
+function render(){if(DG){DG.wait=true;return}const a=$('#app');if(!S.loading)setHash();if(S.loading){a.innerHTML='<p class="hint">Loading your workouts…</p>';return}const wel=CLIENT_ID&&!G.who&&!localStorage.getItem(SEEN);document.body.classList.toggle('welc',!!wel);a.innerHTML=wel?rWelcome():rBar()+(S.tab==='today'?rToday():S.tab==='prog'?rProg():S.tab==='body'?rBody():rSet());setSv();
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.tab))}
 
 /* ---------- exercise picker ---------- */
@@ -431,7 +452,7 @@ async function push(){if(G.busy){G.again=true;return}if(!tokOK()||!pend.size)ret
 function fail(e){if(e&&e.code===401){paintBar();return}G.err=true;G.fail++;clearTimeout(G.rt);G.rt=setTimeout(()=>{if(tokOK())pend.size?push():pull()},Math.min(60,5*G.fail)*1000)}
 /* pull: bring in changes made on other devices, keeping anything here that hasn't synced */
 async function pull(){if(!tokOK()||G.busy)return;G.busy=true;setSv();
- try{const rm=await readRemote(),m=merged(rm);const ed=S.sh||document.activeElement&&document.activeElement.matches&&document.activeElement.matches('input,select');
+ try{const rm=await readRemote(),m=merged(rm);const ed=S.sh||DG||document.activeElement&&document.activeElement.matches&&document.activeElement.matches('input,select');
   G.base=clone(rm.body||{e:[]});if(ed){G.later=true}else{applyDocs(m);render()}G.err=false;G.fail=0;saveLocal()}
  catch(e){fail(e)}
  finally{G.busy=false;setSv();if(pend.size&&tokOK())push()}}
