@@ -160,24 +160,23 @@ function prsFor(key){const s=S.sess[key];if(!s)return[];return s.ex.filter(e=>!i
 function prsHtml(k){const p=prsFor(k);return p.length?`<div class="prs"><b>🏆 ${p.length} new PR${p.length>1?'s':''}</b>${p.map(x=>`<div>${esc(x.n)}: est. 1RM <b>${x.v} lb</b> <span class="hint">(was ${x.pb})</span></div>`).join('')}</div>`:''}
 
 /* ---------- rest timer ---------- */
-/* chime: iPhones mute Web Audio when the silent switch is on and suspend it after a while, so the chime is a short WAV made here once and played
-   through an audio element, unlocked by the tap that starts the rest. Web Audio is the fallback. The screen is kept awake while resting, since a locked phone pauses the page. */
-let CH=null,CHu=false,WL=null;
-function chimeUrl(){const sr=22050,n=Math.floor(sr*1.3),d=new Float32Array(n);[[1047,0,.35],[1319,.1,.35],[1568,.2,.35],[2093,.3,.9]].forEach(([f,s,len])=>{const a=Math.floor(s*sr),L=Math.floor((len+.05)*sr);for(let k=0;k<L&&a+k<n;k++){const t=k/sr,env=Math.min(1,t/.008)*Math.pow(1e-4,t/len);d[a+k]+=env*(2/Math.PI*Math.asin(Math.sin(2*Math.PI*f*t))+.25*Math.sin(4*Math.PI*f*t))*.3}});
- const b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);
- let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return'data:audio/wav;base64,'+btoa(s)}
-function unlockChime(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
- try{if(!CH){CH=new Audio(chimeUrl());CH.preload='auto'}if(!CHu){CH.muted=true;const p=CH.play();if(p&&p.then)p.then(()=>{CH.pause();CH.currentTime=0;CH.muted=false;CHu=true}).catch(()=>{CH.muted=false});else{CH.pause();CH.muted=false;CHu=true}}}catch(e){}
- try{if(!WL&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})}).catch(()=>{})}catch(e){}}
-setInterval(()=>{if(!T&&WL){const l=WL;WL=null;l.release().catch(()=>{})}},3000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T&&!WL&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{WL=l}).catch(()=>{})});
-function startRest(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}unlockChime();
- T=Date.now()+S.cfg.rest*1000;fired=false;$('#rest').hidden=false;$('#rest').classList.remove('go');tick()}
-function beep(){let ok=false;try{if(CH&&CHu){CH.currentTime=0;const p=CH.play();ok=true;if(p&&p.catch)p.catch(()=>webBeep())}}catch(e){}if(!ok)webBeep();try{navigator.vibrate&&navigator.vibrate([120,60,120,60,120])}catch(e){}}
-function webBeep(){try{const ctx=AC;if(!ctx)return;if(ctx.state!=='running')ctx.resume().then(()=>webBeep2(ctx)).catch(()=>{});else webBeep2(ctx)}catch(e){}}
-function webBeep2(ctx){try{const t0=ctx.currentTime+.02,out=ctx.createGain();out.gain.value=.3;out.connect(ctx.destination);
+/* chime: Web Audio set to mix with music (the iPhone audio session "ambient"), so it never pauses what's playing.
+   It is scheduled on the audio clock when the rest starts, so it plays on time even when the page's timers are slowed.
+   The screen is kept awake while resting, since a locked phone pauses the page. */
+let CHS=null,WL=null;
+function audioOk(){try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}try{if(AC&&(AC.state==='closed'||AC.state==='interrupted')){try{AC.close()}catch(e){}AC=null}AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}}
+function chimeAt(ctx,t0){const out=ctx.createGain(),ns=[];out.gain.value=.3;out.connect(ctx.destination);
  /* bright rising arpeggio C6-E6-G6-C7: an upbeat "let's go" cue */
- [[1047,0,.35],[1319,.1,.35],[1568,.2,.35],[2093,.3,.9]].forEach(([f,s,d])=>{const st=t0+s;[['triangle',1,1],['sine',2,.25]].forEach(([ty,m,g])=>{const o=ctx.createOscillator(),v=ctx.createGain();o.type=ty;o.frequency.value=f*m;v.gain.setValueAtTime(.0001,st);v.gain.exponentialRampToValueAtTime(g,st+.008);v.gain.exponentialRampToValueAtTime(.0001,st+d);o.connect(v);v.connect(out);o.start(st);o.stop(st+d+.05)})})}catch(e){}}
+ [[1047,0,.35],[1319,.1,.35],[1568,.2,.35],[2093,.3,.9]].forEach(([f,s,d])=>{const st=t0+s;[['triangle',1,1],['sine',2,.25]].forEach(([ty,m,g])=>{const o=ctx.createOscillator(),v=ctx.createGain();o.type=ty;o.frequency.value=f*m;v.gain.setValueAtTime(.0001,st);v.gain.exponentialRampToValueAtTime(g,st+.008);v.gain.exponentialRampToValueAtTime(.0001,st+d);o.connect(v);v.connect(out);o.start(st);o.stop(st+d+.05);ns.push(o)})});return ns}
+function unsched(){if(CHS){CHS.ns.forEach(o=>{try{o.stop()}catch(e){}});CHS=null}}
+function sched(){unsched();try{if(!T||!AC||AC.state!=='running')return;const w=(T-Date.now())/1000;if(w<.1)return;CHS={at:T,ns:chimeAt(AC,AC.currentTime+w)}}catch(e){CHS=null}}
+function wake(){try{if(!WL&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})}).catch(()=>{})}catch(e){}}
+setInterval(()=>{if(!T&&WL){const l=WL;WL=null;l.release().catch(()=>{})}},3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T){wake();if(AC&&AC.state!=='running')AC.resume().then(sched).catch(()=>{})}});
+function startRest(){audioOk();wake();
+ T=Date.now()+S.cfg.rest*1000;fired=false;$('#rest').hidden=false;$('#rest').classList.remove('go');tick();Promise.resolve(AC&&AC.resume&&AC.resume()).then(sched).catch(()=>{})}
+function beep(){const done=CHS&&CHS.at===T&&AC&&AC.state==='running';CHS=null;if(!done)webBeep();try{navigator.vibrate&&navigator.vibrate([120,60,120,60,120])}catch(e){}}
+function webBeep(){try{const ctx=AC;if(!ctx)return;if(ctx.state!=='running')ctx.resume().then(()=>chimeAt(ctx,ctx.currentTime+.02)).catch(()=>{});else chimeAt(ctx,ctx.currentTime+.02)}catch(e){}}
 function tick(){if(!T)return;const l=Math.ceil((T-Date.now())/1000);
  if(l<=0){if(!fired){fired=true;beep();$('#rest').classList.add('go')}$('#rt').textContent='Go! Next set';if(l<-20){T=null;$('#rest').hidden=true}return}
  $('#rt').textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0')}
@@ -380,8 +379,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  else if(a==='close')closeSheet();
  else if(a==='pick')pickEx(b.dataset.n);
  else if(a==='custom'){const v=$('#cn').value.trim();if(!v)return;const cc=$('#cc')&&$('#cc').checked,g=cc?'Cardio':S.sh.t==='swap'?grp(cur().ex[S.sh.i].n):'Other',old=S.cfg.custom.find(c=>c.n===v);if(old){if(cc&&old.g!=='Cardio'){old.g='Cardio';save('cfg')}}else if(grp(v)==='Other'){S.cfg.custom.push({n:v,g});save('cfg')}else if(cc&&!isC(v))toast(v+' is already a strength exercise');pickEx(v)}
- else if(a==='tm'||a==='tp'){if(T){T+=(a==='tp'?15:-15)*1000;fired=false;$('#rest').classList.remove('go');tick()}}
- else if(a==='skip'){T=null;$('#rest').hidden=true}});
+ else if(a==='tm'||a==='tp'){if(T){T+=(a==='tp'?15:-15)*1000;fired=false;$('#rest').classList.remove('go');tick();sched()}}
+ else if(a==='skip'){T=null;unsched();$('#rest').hidden=true}});
 const selAll=t=>{try{t.setSelectionRange(0,t.value.length)}catch(x){try{t.select()}catch(y){}}};
 document.addEventListener('focusin',e=>{const t=e.target;if(t.matches&&t.matches('input[inputmode]')){t._sel=true;selAll(t);setTimeout(()=>selAll(t),0);setTimeout(()=>selAll(t),60)}});
 document.addEventListener('mouseup',e=>{const t=e.target;if(t._sel){e.preventDefault();t._sel=false}});
