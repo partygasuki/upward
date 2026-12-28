@@ -160,11 +160,24 @@ function prsFor(key){const s=S.sess[key];if(!s)return[];return s.ex.filter(e=>!i
 function prsHtml(k){const p=prsFor(k);return p.length?`<div class="prs"><b>🏆 ${p.length} new PR${p.length>1?'s':''}</b>${p.map(x=>`<div>${esc(x.n)}: est. 1RM <b>${x.v} lb</b> <span class="hint">(was ${x.pb})</span></div>`).join('')}</div>`:''}
 
 /* ---------- rest timer ---------- */
-function startRest(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}
+/* chime: iPhones mute Web Audio when the silent switch is on and suspend it after a while, so the chime is a short WAV made here once and played
+   through an audio element, unlocked by the tap that starts the rest. Web Audio is the fallback. The screen is kept awake while resting, since a locked phone pauses the page. */
+let CH=null,CHu=false,WL=null;
+function chimeUrl(){const sr=22050,n=Math.floor(sr*1.3),d=new Float32Array(n);[[1047,0,.35],[1319,.1,.35],[1568,.2,.35],[2093,.3,.9]].forEach(([f,s,len])=>{const a=Math.floor(s*sr),L=Math.floor((len+.05)*sr);for(let k=0;k<L&&a+k<n;k++){const t=k/sr,env=Math.min(1,t/.008)*Math.pow(1e-4,t/len);d[a+k]+=env*(2/Math.PI*Math.asin(Math.sin(2*Math.PI*f*t))+.25*Math.sin(4*Math.PI*f*t))*.3}});
+ const b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);
+ let s='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return'data:audio/wav;base64,'+btoa(s)}
+function unlockChime(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ try{if(!CH){CH=new Audio(chimeUrl());CH.preload='auto'}if(!CHu){CH.muted=true;const p=CH.play();if(p&&p.then)p.then(()=>{CH.pause();CH.currentTime=0;CH.muted=false;CHu=true}).catch(()=>{CH.muted=false});else{CH.pause();CH.muted=false;CHu=true}}}catch(e){}
+ try{if(!WL&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})}).catch(()=>{})}catch(e){}}
+setInterval(()=>{if(!T&&WL){const l=WL;WL=null;l.release().catch(()=>{})}},3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T&&!WL&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{WL=l}).catch(()=>{})});
+function startRest(){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){}unlockChime();
  T=Date.now()+S.cfg.rest*1000;fired=false;$('#rest').hidden=false;$('#rest').classList.remove('go');tick()}
-function beep(){try{const ctx=AC,t0=ctx.currentTime+.02,out=ctx.createGain();out.gain.value=.3;out.connect(ctx.destination);
+function beep(){let ok=false;try{if(CH&&CHu){CH.currentTime=0;const p=CH.play();ok=true;if(p&&p.catch)p.catch(()=>webBeep())}}catch(e){}if(!ok)webBeep();try{navigator.vibrate&&navigator.vibrate([120,60,120,60,120])}catch(e){}}
+function webBeep(){try{const ctx=AC;if(!ctx)return;if(ctx.state!=='running')ctx.resume().then(()=>webBeep2(ctx)).catch(()=>{});else webBeep2(ctx)}catch(e){}}
+function webBeep2(ctx){try{const t0=ctx.currentTime+.02,out=ctx.createGain();out.gain.value=.3;out.connect(ctx.destination);
  /* bright rising arpeggio C6-E6-G6-C7: an upbeat "let's go" cue */
- [[1047,0,.35],[1319,.1,.35],[1568,.2,.35],[2093,.3,.9]].forEach(([f,s,d])=>{const st=t0+s;[['triangle',1,1],['sine',2,.25]].forEach(([ty,m,g])=>{const o=ctx.createOscillator(),v=ctx.createGain();o.type=ty;o.frequency.value=f*m;v.gain.setValueAtTime(.0001,st);v.gain.exponentialRampToValueAtTime(g,st+.008);v.gain.exponentialRampToValueAtTime(.0001,st+d);o.connect(v);v.connect(out);o.start(st);o.stop(st+d+.05)})})}catch(e){}try{navigator.vibrate&&navigator.vibrate([120,60,120,60,120])}catch(e){}}
+ [[1047,0,.35],[1319,.1,.35],[1568,.2,.35],[2093,.3,.9]].forEach(([f,s,d])=>{const st=t0+s;[['triangle',1,1],['sine',2,.25]].forEach(([ty,m,g])=>{const o=ctx.createOscillator(),v=ctx.createGain();o.type=ty;o.frequency.value=f*m;v.gain.setValueAtTime(.0001,st);v.gain.exponentialRampToValueAtTime(g,st+.008);v.gain.exponentialRampToValueAtTime(.0001,st+d);o.connect(v);v.connect(out);o.start(st);o.stop(st+d+.05)})})}catch(e){}}
 function tick(){if(!T)return;const l=Math.ceil((T-Date.now())/1000);
  if(l<=0){if(!fired){fired=true;beep();$('#rest').classList.add('go')}$('#rt').textContent='Go! Next set';if(l<-20){T=null;$('#rest').hidden=true}return}
  $('#rt').textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0')}
